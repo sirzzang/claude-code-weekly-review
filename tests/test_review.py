@@ -265,6 +265,11 @@ class Counting(Case):
         self.assertLess(out.index("group 2"), out.index("group 1"))
         self.assertRegex(out, r"group 2 .*12-25, 12-27, 12-28, 12-29.*latest in shop")
 
+    def test_a_week_is_the_last_seven_days(self):
+        for days_ago in (0, 6, 7, 13, 14, 20, 21, 27):
+            self.talk(f"t{days_ago}", self.said("x", days_ago))
+        self.assertRegex(self.run_script("count", *self.shown()), r"(?m)^conversations +2 +2 +2 +2 +8$")
+
     def test_unknown_id_is_an_error(self):
         self.talk("a", self.said("x"))
         self.assertIn("ffffffff", self.error_of("count", "00000001,ffffffff"))
@@ -302,7 +307,8 @@ class Package(unittest.TestCase):
         fields = dict(line.split(": ", 1) for line in head.strip().splitlines())
         self.assertEqual(fields["name"], "weekly-prompt-review")
         self.assertLessEqual(len(fields["description"]), 1024)
-        self.assertIn("주간 회고", fields["description"])
+        # With many skills installed, Claude Code shows only about the first 60 characters of a description.
+        self.assertRegex(fields["description"][:50], "(?i)weekly.*주간 회고")
 
     def test_script_only_reads_and_stays_offline(self):
         source = SCRIPT.read_text(encoding="utf-8")

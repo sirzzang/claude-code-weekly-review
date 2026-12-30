@@ -29,7 +29,7 @@ You need Claude Code and Python 3.9 or later. It works on macOS, Linux and Windo
 
 ## Use
 
-Say "weekly review" in Claude Code.
+Say "weekly prompt review" in Claude Code, or type `/weekly-prompt-review`.
 
 1. You see how many conversations each project has. None of your messages are shown yet.
 2. You say which projects not to read.

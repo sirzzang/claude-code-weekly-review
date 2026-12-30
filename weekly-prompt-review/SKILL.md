@@ -1,6 +1,6 @@
 ---
 name: weekly-prompt-review
-description: Weekly review of what you keep telling Claude Code. Finds requests you repeat across your conversations of the last four weeks, counts the conversations week by week, and marks which ones your loaded instructions (CLAUDE.md, rules, memory) already contain. Read-only, no hook, nothing is saved. Use for a weekly review, a prompt review, "what do I keep repeating", "do I still say X", 주간 회고, 프롬프트 회고, "되풀이한 말 찾아 줘", "또 말하고 있는 거 있어?".
+description: Weekly prompt review (주간 회고) of what you keep telling Claude. Finds requests you repeat across your Claude Code conversations of the last four weeks, counts the conversations week by week, and marks which ones your loaded instructions (CLAUDE.md, rules, memory) already contain. Read-only, no hook, nothing is saved. Use for a weekly review, "what do I keep repeating", "do I still say X", 주간 회고, 프롬프트 회고, "되풀이한 말 찾아 줘", "또 말하고 있는 거 있어?".
 ---
 
 # Weekly prompt review

@@ -29,7 +29,6 @@ OUR_OUTPUT = re.compile(rf"^{re.escape(MARK)}(?:projects|messages|count)\]", re.
 WRAPPERS = ("pasted_content", "browser_instruction", "ide_opened_file", "ide_selection", "system-reminder",
             "command-name", "command-message", "local-command-stdout", "local-command-stderr", "local-command-caveat",
             "bash-input", "bash-stdout", "bash-stderr", "task-notification")
-WRAPPED = re.compile(rf"<({'|'.join(WRAPPERS)})\b[^>]*>.*?(?:</\1>|\Z)", re.DOTALL)
 LEFTOVER = re.compile(r"</?command-args>|\[Image #\d+\]")
 
 # ponytail: finds secrets by their shape and misses unusual ones; add a pattern when one gets through.
@@ -37,13 +36,14 @@ LEFTOVER = re.compile(r"</?command-args>|\[Image #\d+\]")
 SECRETS = [re.compile(p, flags) for p, flags in (
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.DOTALL),
     ((r"(?<![A-Za-z0-9])(?:(?:sk|pk|rk)[-_]|gh[pousr]_|github_pat_|glpat-|xox[a-z]-|xapp-|npm_|hf_|ntn_|GOCSPX-|ya29\.|SG\.)"
-      r"[\w.-]{16,}"), 0),
+      r"(?=[\w.-]{0,99}\d)[\w.-]{16,}"), 0),
     (r"(?<![A-Za-z0-9])(?:(?:AKIA|ASIA)[A-Z0-9]{12,}|AIza[\w-]{30,})|(?<![\w-])eyJ[\w-]{10,}\.[\w.-]+", 0),
-    (r"(?<=hooks\.slack\.com/)\S+|(?<=://)[^\s/@:]{0,100}:\S{1,200}(?=@)", 0),
+    (r"(?<=hooks\.slack\.com/)\S+|(?<=://)[^\s/@:]{0,100}:(?!\d{1,5}/)\S{1,200}(?=@)", 0),
     (r"(?<=bearer )[\w.~+/!-]{16,}=*|authorization[\"']?\s?[:=]\s?\S+(?: \S+)?|(?<!\S)(?:-u|--user)[ =]?\S{1,100}:\S+", re.IGNORECASE),
-    ((r"(?:password|passwd|passcode|passphrase|(?<![a-z])pwd?|secret|token|(?:api|access|private)[ _-]?(?:key|키)"
+    ((r"(?!(?:token|토큰)(?:은|는|이|가| is)?\s{1,9}\d[\d,.]*[km]?(?![!-~]))"  # a number of tokens is not a secret
+      r"(?:password|passwd|passcode|passphrase|(?<![a-z])pwd?|(?:api|access|private|secret|시크릿)[ _-]?(?:key|키)|secret|token"
       r"|비밀번호|비번|패스워드|암호|토큰|시크릿)[\"']?"
-      r"(?:(?: is)?\s{0,9}[:=]\s{0,9}(?:\"[^\"]{1,200}\"|'[^']{1,200}'|\S+)"
+      r"(?:(?: is)?\s{0,9}[:=：]\s{0,9}(?:\"[^\"]{1,200}\"|'[^']{1,200}'|\S+)"
       r"|(?:은|는|이|가| is)?\s{1,9}(?=[!-~]{0,99}[\d!@#$%^&*])[!-~]{4,})"), re.IGNORECASE),
     (r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{32,}", 0),
 )]
@@ -56,7 +56,12 @@ def tidy(text):
 
 def clean(text):
     """What the person typed, on one line, with secrets hidden."""
-    text = LEFTOVER.sub(" ", WRAPPED.sub(" ", text))
+    text = unicodedata.normalize("NFC", text)
+    for tag in WRAPPERS:
+        # Only up to the last closing tag: an opening tag without one is something the person wrote.
+        inside, close, rest = text.rpartition(f"</{tag}>")
+        text = re.sub(rf"<{tag}\b[^>]{{0,1000}}>.*?</{tag}>", " ", inside + close, flags=re.DOTALL) + rest
+    text = LEFTOVER.sub(" ", text)
     for pattern in SECRETS:
         text = pattern.sub("***", text)
     return tidy(text)

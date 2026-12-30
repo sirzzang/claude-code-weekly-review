@@ -76,7 +76,7 @@ If nothing was repeated, say so and stop. Otherwise show at most five groups, in
 >
 > Whether to say it up front, add it to your instructions or leave it is up to you.
 
-- Always include the first paragraph and the last two, in the user's language. Take the numbers from the output of `count`. If every message was read, say that instead of the sentence about long conversations. Leave out "There are 2 more" when there are no more.
+- Always include the first paragraph and the last two, in the user's language. Take the numbers from the output of `count`. If every message was read, replace the sentence about long conversations: say that only the first 100 characters of each message are read. Leave out "There are 2 more" when there are no more.
 - For a week where the script prints `none`, write "no records".
 - "In the instructions loaded now" means that a sentence with the same meaning is in what this conversation has already loaded: CLAUDE.md files, `.claude/rules`, files they import, or auto memory. Otherwise it is not. Say only which of the two it is. Do not open other files to check, and do not guess when it was added.
 - Quote the latest message as the script printed it, shortened if it is long.

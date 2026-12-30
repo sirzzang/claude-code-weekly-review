@@ -61,7 +61,7 @@ What to do with the result is up to you. The skill does not edit CLAUDE.md or te
 
 - **Conversation**: one record file in `~/.claude/projects` (or under `CLAUDE_CONFIG_DIR`) with a message of yours from the last four weeks. It belongs to the week in which it started, or, if it is older than four weeks, to the week of your first message within them. The numbers count conversations, not messages: saying something five times in one conversation counts once.
 - **Week**: seven days, the last one ending today, in this computer's time zone.
-- **Your messages**: only what a person typed. Notifications, summaries, subagents and scripted runs are not counted. Messages copied into a forked conversation count once. What you said to this review does not count either. Linux does not tell when a file was created, so there a conversation that you forked and then also continued can count twice.
+- **Your messages**: only what a person typed. Notifications, summaries, subagents and scripted runs are not counted. Messages copied into a forked conversation count once. What you said to this review does not count either, except when you only asked for a number. Linux does not tell when a file was created, so there a conversation that you forked and then also continued can count twice.
 - **Repeated**: the same request in two or more conversations, whatever the wording. Claude groups the messages by meaning, and the script does the counting.
 - **Project**: the folder you were in. Folders inside a git repository count as that repository, and a worktree counts as its main repository. A worktree that you have deleted is listed under its own folder name.
 - **How much is read**: the first 20 and the last 20 messages of each conversation, up to 100 characters each. If that is more than 500 messages, fewer from every conversation.
@@ -69,7 +69,7 @@ What to do with the result is up to you. The skill does not edit CLAUDE.md or te
 ## Privacy and limits
 
 - The messages it reads become part of the current Claude conversation. They are sent to Claude like anything you type, and Claude Code keeps that conversation in its records like any other.
-- **Work and personal conversations can mix.** Records of every account you used on this computer are read. Leave out the projects that the current account should not see.
+- **Work and personal conversations can mix.** Records of every account you used with this Claude Code configuration folder are read. Leave out the projects that the current account should not see.
 - A conversation is left out completely if you typed anything in it while you were in the folder of a project you left out. If you talked about that project from another folder, the skill cannot tell.
 - API keys, tokens and passwords are replaced with `***` before anything is printed. They are recognised by their shape or by a word like "password" in front, so some can get through.
 - The script has no network code and only reads.

@@ -109,8 +109,12 @@ class WhatCounts(Case):
         self.talk("a", self.said('<pasted_content id="1">a long\nlog</pasted_content> what is <b>this</b>?'),
                   self.said("<command-name>/deploy</command-name><command-args>to staging</command-args>"),
                   self.said("<command-name>/clear</command-name><command-args></command-args>"),
-                  self.said("[Image #1] look"))
-        self.assertEqual(list(self.shown().values()), ["what is <b>this</b>?", "to staging", "look"])
+                  self.said("[Image #1] look"),
+                  self.said("why does <command-name> show up? fix it"),
+                  self.said("<system-reminder>x</system-reminder> remove the <system-reminder> tag"))
+        self.assertEqual(list(self.shown().values()), [
+            "what is <b>this</b>?", "to staging", "look", "why does <command-name> show up? fix it",
+            "remove the <system-reminder> tag"])
 
     def test_copied_messages_count_once(self):
         first, second = self.said("show me first"), self.said("and then this")
@@ -268,18 +272,20 @@ class Reading(Case):
                  "eyJ" + mixed + "." + mixed + "." + mixed, "0f1e2d3c4b5a69788796a5b4c3d2e1f0aa",
                  "https://hooks.slack.com/" + "services/T0AB/B0CD/" + mixed[:24]]
         named = ["password: {}", "password is: {}", 'password = "my {}"', "pw: {}", "비밀번호는 {}", "비밀번호 {}", "비번이 {}야",
+                 "비밀번호：{}", "시크릿 키는 {}", unicodedata.normalize("NFD", "비밀번호: ") + "{}",
                  "패스워드: {}", "API_KEY={}", "API 키: {}", '"token": "{}"', "https://me:{}@example.com/x", "redis://:{}@db.local",
                  "postgres://me:p/a@{}@db", "curl -u admin:{} x", "Authorization: Basic {}", "Bearer " + "x" * 12 + "{}"]
         cases = [(s, s[-8:]) for s in whole] + [(s.format("hunter2!"), "hunter2") for s in named]
-        self.talk("a", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[:20])])
-        self.talk("b", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[20:])])
+        self.talk("a", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[:18])])
+        self.talk("b", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[18:])])
         for (sample, secret), text in zip(cases, self.shown().values()):
             with self.subTest(sample):
                 self.assertIn("***", text)
                 self.assertNotIn(secret, text)
 
     def test_odd_input_does_not_take_long(self):
-        self.talk("a", *[self.said(s) for s in ("<system-reminder>" * 20000, "eyJ-" * 50000, "://a:" * 40000,
+        self.talk("a", *[self.said(s) for s in ("<system-reminder>" * 20000, "<ide_selection " * 50000,
+                                                "<ide_selection " * 50000 + "</ide_selection>", "eyJ-" * 50000, "://a:" * 40000,
                                                 "password " * 20000, "-u a" * 50000, "<b" * 100000, "a1" * 100000)])
         started = time.monotonic()
         self.run_script("messages")
@@ -287,7 +293,9 @@ class Reading(Case):
 
     def test_ordinary_words_are_not_hidden(self):
         words = ["비밀번호 규칙은 건드리지 마", "the token count is high", "토큰이 왜 이렇게 많아?", "https://example.com/@me",
-                 "basic understanding of tokens", "https://example.com/a/b?c=d",
+                 "basic understanding of tokens",
+                 "토큰 2000개 넘지 않게", "토큰은 200k까지만", "set max token 4096 please", "open http://localhost:3000/@vite/client",
+                 "why does hf_hub_download_with_retry fail?", "https://example.com/a/b?c=d",
                  "/Users/me/projects/some-long-folder-name/another-long-name/file.py"]
         self.talk("a", *[self.said(w) for w in words])
         self.assertEqual(list(self.shown().values()), words)

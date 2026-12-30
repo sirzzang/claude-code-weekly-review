@@ -17,7 +17,7 @@ description: 특정 세션을 지정하여 턴 단위로 상세 분석하고 프
 
 주간 회고 결과를 본 후 특정 세션을 지정한다:
 - "비효율 세션 1번 자세히 봐줘"
-- "3월 25일 stradv-mlops 세션 분석해줘"
+- "3월 25일 shop-api 세션 분석해줘"
 - "턴 수 가장 많았던 세션 파고들어줘"
 
 이 경우 주간 회고에서 이미 로그를 읽은 상태이므로, 해당 세션의 session_id나 날짜+프로젝트 조합으로 특정한다.
@@ -122,7 +122,7 @@ Before:
 > 에러 나는데 고쳐줘
 
 After:
-> stradv-mlops/deploy.yaml에서 pods가 Pending 상태야.
+> shop-api/deploy.yaml에서 pods가 Pending 상태야.
 > kubectl describe pod 결과: 0/3 nodes are available: insufficient nvidia.com/gpu.
 > GPU resource limits 설정이 빠진 것 같은데 확인하고 수정해줘.
 

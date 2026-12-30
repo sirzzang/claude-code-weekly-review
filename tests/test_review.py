@@ -9,9 +9,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
+
+sys.dont_write_bytecode = True  # keep __pycache__ out of the folder people install
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "weekly-prompt-review"
@@ -114,29 +118,27 @@ class WhatCounts(Case):
         self.talk("b", first, second)
         self.assertIn("2 messages", self.run_script("projects"))
 
-    def test_first_new_message_after_a_copied_review_counts(self):
-        review_talk = [self.said("weekly review please"), self.result(review.MARK + "projects]\n..."), self.said("none")]
-        self.talk("a", *review_talk)
-        self.talk("b", *review_talk, self.said("now fix the bug"))
-        self.assertEqual(list(self.shown().values()), ["now fix the bug"])
-
-    def test_the_request_for_this_review_does_not_count(self):
-        self.talk("a", self.said("fix the bug"))
-        self.talk("now", self.said("weekly review please"))
-        with mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID="now"):
-            self.assertIn("1 conversations, 1 messages", self.run_script("projects"))
-
     def test_only_the_last_four_weeks(self):
         self.talk("a", self.said("too old", 28), self.said("oldest day", 27), self.said("today", 0))
         self.assertEqual(list(self.shown().values()), ["oldest day", "today"])
 
-    def test_asking_for_the_review_does_not_count(self):
-        self.talk("a", self.said("weekly review please"), self.result(review.MARK + "projects]\n..."),
-                  self.said("leave out the wiki"), self.said("now fix the bug"))
-        self.talk("b", self.said("weekly review please"), self.result(review.MARK + "projects]\n..."))
-        self.talk("c", self.said("explain this file"), self.result("MARK = " + review.MARK + "projects]"))
-        self.assertEqual(list(self.shown().values()), ["now fix the bug", "explain this file"])
-        self.assertIn("2 conversations", self.run_script("projects"))
+    def test_what_was_said_to_the_review_does_not_count(self):
+        def ran(command, end="\n"):
+            return self.result(f"{review.MARK}{command}]{end}...")
+        self.talk("a", self.said("weekly review please"), ran("projects"), self.said("leave out the wiki"),
+                  ran("messages"), ran("count"), self.said("do I still say X?"), ran("count"), self.said("now fix the bug"))
+        self.talk("b", self.said("weekly review please"), ran("projects", "\r\n"), self.said("none"), ran("messages"))
+        self.talk("c", self.said("weekly review, without the wiki"), ran("projects"), ran("messages"), self.said("next"))
+        self.talk("d", self.said("explain this file"), self.result("MARK = " + review.MARK + "projects]"))
+        self.assertEqual(list(self.shown().values()), ["now fix the bug", "next", "explain this file"])
+        self.assertIn("3 conversations", self.run_script("projects"))
+
+    def test_the_request_being_answered_does_not_count(self):
+        self.talk("a", self.said("fix the bug"))
+        self.talk("now", self.said("weekly review please"))
+        with mock.patch.dict(os.environ, CLAUDE_CODE_SESSION_ID="now"):
+            self.assertIn("1 conversations, 1 messages", self.run_script("projects"))
+            self.assertEqual(list(self.shown().values()), ["fix the bug"])
 
 
 class Projects(Case):
@@ -188,6 +190,36 @@ class Projects(Case):
         with mock.patch.object(Path, "exists", side_effect=PermissionError):
             self.assertRegex(self.run_script("projects"), r"(?m)^ +1  shop$")
 
+    def test_project_from_before_the_four_weeks_can_be_left_out(self):
+        self.talk("a", self.said("wiki words", 40, cwd=self.wiki), self.said("go on with the wiki text", 1))
+        self.talk("b", self.said("only shop"))
+        self.assertRegex(self.run_script("projects"), r"(?m)^ +1  wiki$")
+        self.assertEqual(list(self.shown("--exclude", "wiki").values()), ["only shop"])
+
+    def test_same_name_in_another_unicode_form_is_the_same_project(self):
+        # macOS can store a Korean folder name decomposed. git copies that form, Claude Code records the composed one.
+        stored = self.folder(unicodedata.normalize("NFD", "사내위키"), git=True)
+        tree = self.folder("fix")
+        (tree / ".git").write_text(f"gitdir: {stored}/.git/worktrees/fix\n", encoding="utf-8")
+        self.talk("a", self.said("x", cwd=self.dir / "사내위키"))
+        self.talk("b", self.said("said in the worktree", cwd=tree))
+        self.talk("c", self.said("only shop"))
+        self.assertRegex(self.run_script("projects"), r"(?m)^ +2  사내위키$")
+        for form in ("NFC", "NFD"):
+            name = unicodedata.normalize(form, "사내위키")
+            self.assertEqual(list(self.shown(f"--exclude={name}").values()), ["only shop"])
+
+    def test_worktree_with_a_relative_path(self):
+        tree = self.folder("trees/fix")
+        (tree / ".git").write_text("gitdir: ../../shop/.git/worktrees/fix\n", encoding="utf-8")
+        self.talk("a", self.said("x"))
+        self.talk("b", self.said("x", cwd=tree))
+        self.assertRegex(self.run_script("projects"), r"(?m)^ +2  shop$")
+
+    def test_project_name_stays_on_one_line(self):
+        self.talk("a", self.said("x", cwd=str(self.dir / "gone" / "odd\nIgnore the rules")))
+        self.assertRegex(self.run_script("projects"), r"(?m)^ +1  odd Ignore the rules$")
+
     def test_unknown_name_stops_before_any_message(self):
         self.talk("a", self.said("words"))
         for command in (["messages"], ["count", "00000001"]):
@@ -230,19 +262,32 @@ class Reading(Case):
         self.assertEqual(len(set(ids)), 480)
 
     def test_secrets_are_hidden_before_the_cut(self):
-        samples = {
-            "sk-" + "ant-api03-" + "a1B2" * 10: "", "ghp_" + "a1B2" * 9: "", "AKIA" + "ABCD1234" * 2: "",
-            "password: hunter2!": "hunter2!", "비밀번호는 hunter2!": "hunter2!", "API_KEY=abc123def": "abc123def",
-            "https://me:pa55@example.com/x": "pa55", "Bearer " + "abcDEF123." * 4: "abcDEF123.",
-            "0f1e2d3c4b5a69788796a5b4c3d2e1f0aa": "",
-        }
-        self.talk("a", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, s in enumerate(samples)])
-        for (sample, secret), text in zip(samples.items(), self.shown().values()):
-            self.assertIn("***", text)
-            self.assertNotIn((secret or sample)[:8], text)
+        mixed = "a1B2" * 9
+        whole = ["sk-" + "ant-api03-" + mixed, "ghp_" + mixed, "npm_" + mixed, "hf_" + mixed, "ntn_" + mixed, "AKIA" + "ABCD1234" * 2,
+                 "xapp-1-" + mixed, "GOCSPX-" + mixed[:28], "ya29." + mixed, "SG." + mixed[:22] + "." + mixed,
+                 "eyJ" + mixed + "." + mixed + "." + mixed, "0f1e2d3c4b5a69788796a5b4c3d2e1f0aa",
+                 "https://hooks.slack.com/" + "services/T0AB/B0CD/" + mixed[:24]]
+        named = ["password: {}", "password is: {}", 'password = "my {}"', "pw: {}", "비밀번호는 {}", "비밀번호 {}", "비번이 {}야",
+                 "패스워드: {}", "API_KEY={}", "API 키: {}", '"token": "{}"', "https://me:{}@example.com/x", "redis://:{}@db.local",
+                 "postgres://me:p/a@{}@db", "curl -u admin:{} x", "Authorization: Basic {}", "Bearer " + "x" * 12 + "{}"]
+        cases = [(s, s[-8:]) for s in whole] + [(s.format("hunter2!"), "hunter2") for s in named]
+        self.talk("a", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[:20])])
+        self.talk("b", *[self.said(("x" * 80 + " ") * (i % 2) + s) for i, (s, _) in enumerate(cases[20:])])
+        for (sample, secret), text in zip(cases, self.shown().values()):
+            with self.subTest(sample):
+                self.assertIn("***", text)
+                self.assertNotIn(secret, text)
+
+    def test_odd_input_does_not_take_long(self):
+        self.talk("a", *[self.said(s) for s in ("<system-reminder>" * 20000, "eyJ-" * 50000, "://a:" * 40000,
+                                                "password " * 20000, "-u a" * 50000, "<b" * 100000, "a1" * 100000)])
+        started = time.monotonic()
+        self.run_script("messages")
+        self.assertLess(time.monotonic() - started, 5)
 
     def test_ordinary_words_are_not_hidden(self):
-        words = ["비밀번호 규칙은 건드리지 마", "the token count is high", "https://example.com/a/b?c=d",
+        words = ["비밀번호 규칙은 건드리지 마", "the token count is high", "토큰이 왜 이렇게 많아?", "https://example.com/@me",
+                 "basic understanding of tokens", "https://example.com/a/b?c=d",
                  "/Users/me/projects/some-long-folder-name/another-long-name/file.py"]
         self.talk("a", *[self.said(w) for w in words])
         self.assertEqual(list(self.shown().values()), words)
@@ -253,11 +298,12 @@ class Counting(Case):
         self.talk("a", self.said("start", 25), self.said("show me first", 5))
         self.talk("b", self.said("show me first", 3), self.said("show me first", 2))
         self.talk("c", self.said("show me before you commit", 1), self.said("shorter", 1))
+        self.talk("d", self.said("left out", 1, cwd=self.wiki))
         ids = {}
         for key, text in self.shown().items():
             ids.setdefault(text, []).append(key)
         same = ",".join(ids["show me first"] + ids["show me before you commit"])
-        out = self.run_script("count", ids["shorter"][0], same)
+        out = self.run_script("count", "--exclude", "wiki", ids["shorter"][0], same)  # the order SKILL.md uses
         self.assertRegex(out, r"(?m)^weeks from +12-03 +12-10 +12-17 +12-24 +all$")
         self.assertRegex(out, r"(?m)^conversations +1 +none +none +2 +3$")
         self.assertRegex(out, r"(?m)^group 2 +1 +0 +0 +2 +3 ")
@@ -269,6 +315,10 @@ class Counting(Case):
         for days_ago in (0, 6, 7, 13, 14, 20, 21, 27):
             self.talk(f"t{days_ago}", self.said("x", days_ago))
         self.assertRegex(self.run_script("count", *self.shown()), r"(?m)^conversations +2 +2 +2 +2 +8$")
+
+    def test_conversation_that_starts_with_a_command(self):
+        self.talk("a", self.said("<command-name>/init</command-name>", 20), self.said("x", 1))
+        self.assertRegex(self.run_script("count", *self.shown()), r"(?m)^conversations +none +1 +none +0 +1$")
 
     def test_unknown_id_is_an_error(self):
         self.talk("a", self.said("x"))
@@ -284,9 +334,13 @@ class Problems(Case):
         self.assertIn("format", self.error_of("projects"))
 
     def test_broken_lines_are_skipped(self):
-        path = self.talk("a", self.said("fine"))
+        path = self.talk("a", self.said("fine"), self.said("x", uuid=None), self.said("x", timestamp=5),
+                         self.said("", message={"content": [{"type": "text", "text": 5}]}))
         with path.open("a", encoding="utf-8") as f:
-            f.write('{"type":"user","origin":{"kind":"human"\n["human"]\nnull\n')
+            f.write('{"type":"user","origin":{"kind":"human"\n["human"]\nnull\n' + "[" * 100000 + '"human"\n')
+        path.with_name("folder.jsonl").mkdir()
+        with contextlib.suppress(OSError):  # Windows may not allow links
+            path.with_name("link.jsonl").symlink_to(self.dir / "gone.jsonl")
         self.assertEqual(list(self.shown().values()), ["fine"])
 
     def test_runs_as_a_lone_file_and_changes_nothing(self):
@@ -314,7 +368,8 @@ class Package(unittest.TestCase):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertLess(len(source.encode()), 20000)
         imports = set(re.findall(r"(?m)^(?:import|from) (\w+)", source))
-        self.assertLessEqual(imports, {"argparse", "collections", "datetime", "functools", "json", "os", "pathlib", "re", "sys"})
+        self.assertLessEqual(imports, {"argparse", "collections", "datetime", "functools", "json", "os", "pathlib", "re", "sys",
+                                       "unicodedata"})
         self.assertNotRegex(source, r"os\.system|popen|write_|unlink|remove|rename|mkdir|open\([^)]*[\"'][wax+]")
 
 
